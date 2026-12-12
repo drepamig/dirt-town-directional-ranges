@@ -26,7 +26,7 @@ public:
         }
     }
     std::string write() const {
-        std::string s = "# Direction Ranges memory 1\n";
+        std::string s = "# Directional Ranges memory 1\n";
         for (const auto& [key, r] : map_)
             s += key.first + '\t' + key.second + '\t' + std::to_string(r.forward + 1) + '\t'
                + (r.reverse >= 0 ? std::to_string(r.reverse + 1) : std::string("-")) + '\n';

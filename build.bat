@@ -18,20 +18,20 @@ build\tests.exe
 exit /b %errorlevel%
 
 :mod
-if not exist build\direction_ranges mkdir build\direction_ranges
-cl %CF% src\direction_ranges.cpp /LD /Fe:build\direction_ranges.dll /link user32.lib || exit /b 1
-copy /y build\direction_ranges.dll build\direction_ranges\ >nul
-copy /y mod\mod.toml build\direction_ranges\ >nul
-copy /y mod\README.md build\direction_ranges\ >nul
-copy /y /b LICENSE+mod\license-gap.txt+sdk\LICENSE build\direction_ranges\LICENSE.txt >nul
+if not exist build\directional_ranges mkdir build\directional_ranges
+cl %CF% src\directional_ranges.cpp /LD /Fe:build\directional_ranges.dll /link user32.lib || exit /b 1
+copy /y build\directional_ranges.dll build\directional_ranges\ >nul
+copy /y mod\mod.toml build\directional_ranges\ >nul
+copy /y mod\README.md build\directional_ranges\ >nul
+copy /y /b LICENSE+mod\license-gap.txt+sdk\LICENSE build\directional_ranges\LICENSE.txt >nul
 exit /b 0
 
 :zip
 call "%~f0" test || exit /b 1
 call "%~f0" mod || exit /b 1
 if exist dist rmdir /s /q dist
-mkdir dist\mods\direction_ranges
-copy /y build\direction_ranges\*.* dist\mods\direction_ranges\ >nul || exit /b 1
-"%SystemRoot%\System32\tar.exe" -a -c -f "dist\Direction Ranges 1.0.0.zip" -C dist mods || exit /b 1
+mkdir dist\mods\directional_ranges
+copy /y build\directional_ranges\*.* dist\mods\directional_ranges\ >nul || exit /b 1
+"%SystemRoot%\System32\tar.exe" -a -c -f "dist\Directional Ranges 1.0.0.zip" -C dist mods || exit /b 1
 rmdir /s /q dist\mods
 exit /b 0

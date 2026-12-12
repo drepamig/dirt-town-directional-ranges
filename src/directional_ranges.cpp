@@ -1,4 +1,4 @@
-// Direction Ranges: one speed range going forward, another in reverse, for the machine you drive.
+// Directional Ranges: one speed range going forward, another in reverse, for the machine you drive.
 //
 // The game asks one function for the driven machine's ranges and the one picked, every frame (kCallSite). The mod runs
 // after it and puts the range for the current direction in, both in the answer and in the game's own table of picks,
@@ -17,7 +17,7 @@
 
 namespace {
 
-const char* const MOD = "direction_ranges";
+const char* const MOD = "directional_ranges";
 const MLApi* ml = nullptr;
 
 // ---- the game
@@ -125,7 +125,7 @@ void FindPaths() {
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring dir(exe);
     dir.resize(dir.find_last_of(L"\\/") + 1);
-    g_memoryPath = dir + L"mod_configs\\direction_ranges.saved.txt";
+    g_memoryPath = dir + L"mod_configs\\directional_ranges.saved.txt";
     GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
     g_logPath = std::wstring(appdata) + L"\\Dirt Town\\dirttown.log";
 }
@@ -161,7 +161,7 @@ void LetGo(PickTable* picks) {
 void Fault(const char* while_) {
     if (g_enabled) {
         ml->Log(MOD, "fault while %s: switched off, the on/off key turns it on again", while_);
-        ml->Toast("Direction Ranges ran into a problem and is off. Its on/off key turns it on again");
+        ml->Toast("Directional Ranges ran into a problem and is off. Its on/off key turns it on again");
     }
     g_enabled = g_entered = false;
 }
@@ -216,14 +216,14 @@ RangeInfo* GetRangesHook(RangeInfo* out, RangeCtx* ctx) {
 void Tick(uintptr_t site) {
     static bool told = false;
     if (!g_hooked) {
-        if (!told) ml->Toast("Direction Ranges is off: this game version is not supported");
+        if (!told) ml->Toast("Directional Ranges is off: this game version is not supported");
         told = true;
         return;
     }
     if (ml->KeyPressed(MOD, "on off key")) {
         g_enabled = !g_enabled;
         ml->SetSetting(MOD, "enabled", g_enabled ? "true" : "false");
-        ml->Toast(g_enabled ? "Direction Ranges on" : "Direction Ranges off");
+        ml->Toast(g_enabled ? "Directional Ranges on" : "Directional Ranges off");
     }
     const ULONGLONG now = GetTickCount64();
     if (now - g_lastLogRead >= 1000) FollowLog();

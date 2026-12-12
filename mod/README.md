@@ -1,4 +1,4 @@
-# Direction Ranges 1.0.0
+# Directional Ranges 1.0.0
 
 by drepamig
 
@@ -33,7 +33,7 @@ change direction. Climb in again later and the note shows what the machine remem
 
 ## Settings
 
-`mod_configs\direction_ranges.ini` in the Dirt Town folder appears after the first start:
+`mod_configs\directional_ranges.ini` in the Dirt Town folder appears after the first start:
 
 | Setting | Default | |
 |---|---|---|
@@ -41,19 +41,19 @@ change direction. Climb in again later and the note shows what the machine remem
 | `enabled` | `true` | Whether the mod is on when the game starts |
 | `show notes` | `true` | The notes when you set a range or climb in |
 
-The remembered ranges are in `mod_configs\direction_ranges.saved.txt`. Delete that file, with the game closed, to
+The remembered ranges are in `mod_configs\directional_ranges.saved.txt`. Delete that file, with the game closed, to
 forget them all.
 
 ## Good to know
 
 - Only tested in single player, and not yet together with AutoDump routes.
 - Your saves and the game's files are not changed.
-- If something is wrong, `mods\modloader.log` has lines starting with `direction_ranges:`. Please include them when you
+- If something is wrong, `mods\modloader.log` has lines starting with `directional_ranges:`. Please include them when you
   report a problem.
 
 ## Remove
 
-Close the game and delete `mods\direction_ranges`. You can also delete the two `direction_ranges` files in
+Close the game and delete `mods\directional_ranges`. You can also delete the two `directional_ranges` files in
 `mod_configs`.
 
 ## License

@@ -144,7 +144,7 @@ static void roundTrip() {
 }
 static void fileFormat() {
     Memory m; m.set("valley.2.save", "dozer_2", {0, 2}); m.set("valley.2.save", "hauler", {1, -1});
-    CHECK(m.write() == "# Direction Ranges memory 1\nvalley.2.save\tdozer_2\t1\t3\nvalley.2.save\thauler\t2\t-\n");
+    CHECK(m.write() == "# Directional Ranges memory 1\nvalley.2.save\tdozer_2\t1\t3\nvalley.2.save\thauler\t2\t-\n");
 }
 static void savesApart() {
     Memory m; m.set("valley.save", "dozer", {0, 2}); m.set("valley.2.save", "dozer", {1, 1});

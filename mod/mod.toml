@@ -1,4 +1,4 @@
-name = "Direction Ranges"
+name = "Directional Ranges"
 version = "1.0.0"
 author = "drepamig"
 description = "One speed range going forward and another in reverse, remembered for each machine in each save."
@@ -9,7 +9,7 @@ events = ["tick"]
 [[setting]]
 name = "on off key"
 default = "0"
-help = "Turns Direction Ranges on or off."
+help = "Turns Directional Ranges on or off."
 
 [[setting]]
 name = "enabled"
