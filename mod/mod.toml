@@ -1,0 +1,22 @@
+name = "Direction Ranges"
+version = "1.0.0"
+author = "drepamig"
+description = "One speed range going forward and another in reverse, remembered for each machine in each save."
+loader = "3.0"
+game = ["5c25db8fe242"]
+events = ["tick"]
+
+[[setting]]
+name = "on off key"
+default = "0"
+help = "Turns Direction Ranges on or off."
+
+[[setting]]
+name = "enabled"
+default = true
+help = "Separate ranges for forward and reverse. The key above writes this. Read when the game starts."
+
+[[setting]]
+name = "show notes"
+default = true
+help = "Shows a note when you set a range or climb in."

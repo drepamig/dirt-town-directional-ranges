@@ -1,0 +1,262 @@
+#include "logic.h"
+#include "range_memory.h"
+#include "replace_file.h"
+#include <cstdio>
+
+static int g_failed = 0;
+#define CHECK(x) do { if (!(x)) { std::printf("FAILED %s:%d  %s\n", __func__, __LINE__, #x); g_failed++; } } while (0)
+
+static bool is(Choice c, int index, bool picked) { return c.index == index && c.picked == picked; }
+static bool is(Ranges r, int f, int b) { return r.forward == f && r.reverse == b; }
+static const double DT = 1.0 / 60;
+
+// ---- direction
+static void startsForward() { DirectionTracker t; CHECK(t.update(0, {0, 0}, DT) == Dir::Forward); }
+static void reverseFromStandstill() { DirectionTracker t; CHECK(t.update(-1, {0, 0}, DT) == Dir::Reverse); }
+static void leverDeadZone() { DirectionTracker t; CHECK(t.update(-0.05f, {0, 0}, DT) == Dir::Forward); }
+static void keepsForwardWhileRolling() {
+    DirectionTracker t;
+    t.update(1, {0, 2}, DT);
+    CHECK(t.update(-1, {0, 1.5}, DT) == Dir::Forward);
+}
+static void flipsWhenTurnedBack() {
+    DirectionTracker t;
+    t.update(1, {0, 2}, DT);
+    t.update(-1, {0, 1.5}, DT);
+    CHECK(t.update(-1, {0, -0.3}, DT) == Dir::Reverse);
+}
+static void neutralRollKeepsReverse() {
+    DirectionTracker t;
+    t.update(-1, {0, 0}, DT);
+    Dir d = Dir::Forward;
+    for (int i = 0; i < 120; i++) d = t.update(0, {0, -1}, DT);
+    CHECK(d == Dir::Reverse);
+}
+static void stoppedBecomesForward() {
+    DirectionTracker t;
+    t.update(-1, {0, 0}, DT);
+    CHECK(t.update(0, {0, 0}, DT) == Dir::Reverse);   // not at once
+    Dir d = Dir::Reverse;
+    for (int i = 0; i < 36; i++) d = t.update(0, {0, 0}, DT);
+    CHECK(d == Dir::Forward);
+}
+static void resetGoesForward() {
+    DirectionTracker t;
+    t.update(-1, {0, 0}, DT);
+    t.reset();
+    CHECK(t.update(0, {0, -2}, DT) == Dir::Forward);
+}
+
+// Machines in the game's mod format keep their levers elsewhere, so only their motion tells. Seen in game: a roller
+// and a dozer mod never got a reverse range.
+static void motionReverse() { DirectionTracker t; CHECK(t.updateByMotion(-0.5, DT) == Dir::Reverse); }
+static void motionIgnoresCreep() { DirectionTracker t; CHECK(t.updateByMotion(-0.2, DT) == Dir::Forward); }
+static void motionBackToForward() {
+    DirectionTracker t;
+    t.updateByMotion(-2, DT);
+    CHECK(t.updateByMotion(-0.2, DT) == Dir::Reverse);
+    CHECK(t.updateByMotion(0.2, DT) == Dir::Reverse);
+    CHECK(t.updateByMotion(0.3, DT) == Dir::Forward);
+}
+static void motionStoppedBecomesForward() {
+    DirectionTracker t;
+    t.updateByMotion(-2, DT);
+    CHECK(t.updateByMotion(0, DT) == Dir::Reverse);   // not at once
+    Dir d = Dir::Reverse;
+    for (int i = 0; i < 36; i++) d = t.updateByMotion(0, DT);
+    CHECK(d == Dir::Forward);
+}
+
+// ---- ranges
+static void unsetReverseMirrors() {
+    RangeKeeper k; k.enter({}, 2, 3);
+    CHECK(is(k.update(Dir::Reverse, 2, 3), 2, false));
+    CHECK(is(k.ranges(), 2, -1));
+}
+static void pickInReverse() {
+    RangeKeeper k; k.enter({}, 2, 3);
+    k.update(Dir::Reverse, 2, 3);
+    CHECK(is(k.update(Dir::Reverse, 0, 3), 0, true));
+    CHECK(is(k.ranges(), 2, 0));
+    CHECK(is(k.update(Dir::Forward, 0, 3), 2, false));
+    CHECK(is(k.update(Dir::Reverse, 2, 3), 0, false));
+}
+static void pickInForwardKeepsReverse() {
+    RangeKeeper k; k.enter({1, 2}, 1, 3);
+    CHECK(is(k.update(Dir::Forward, 0, 3), 0, true));
+    CHECK(is(k.ranges(), 0, 2));
+}
+// Seen in game: starting in range 3, press 3 while reversing, then 2 going forward. Reverse has to stay on 3.
+static void pressingTheSameRangeSetsIt() {
+    RangeKeeper k; k.enter({}, 2, 3);
+    CHECK(is(k.update(Dir::Reverse, 2, 3, 2), 2, true));
+    CHECK(is(k.ranges(), 2, 2));
+    CHECK(is(k.update(Dir::Forward, 1, 3, 1), 1, true));
+    CHECK(is(k.ranges(), 1, 2));
+    CHECK(is(k.update(Dir::Reverse, 1, 3), 2, false));
+}
+static void refusedPressIgnored() {   // the machine has no such range, the game stays where it is
+    RangeKeeper k; k.enter({}, 2, 3);
+    CHECK(is(k.update(Dir::Reverse, 2, 3, 5), 2, false));
+    CHECK(is(k.ranges(), 2, -1));
+}
+static void samePickBothWays() {
+    RangeKeeper k; k.enter({1, 1}, 1, 3);
+    CHECK(is(k.update(Dir::Reverse, 1, 3), 1, false));
+}
+static void rememberedApplied() {
+    RangeKeeper k; k.enter({0, 2}, 1, 3);
+    CHECK(is(k.update(Dir::Forward, 1, 3), 0, false));
+}
+static void tooHighFallsBack() {
+    RangeKeeper k; k.enter({0, 7}, 1, 3); CHECK(is(k.ranges(), 0, -1));
+    RangeKeeper j; j.enter({9, 2}, 1, 3); CHECK(is(j.ranges(), 1, 2));
+}
+static void newMachineNotAPick() {
+    RangeKeeper k; k.enter({2, 1}, 2, 3);
+    k.update(Dir::Reverse, 2, 3);
+    k.enter({0, 2}, 1, 3);
+    CHECK(is(k.update(Dir::Forward, 1, 3), 0, false));
+    CHECK(is(k.ranges(), 0, 2));
+}
+
+// ---- words
+static void names() {
+    CHECK(displayName("delivered_cat_d6xe") == "Cat d6xe");
+    CHECK(displayName("dozer_2") == "Dozer 2");
+    CHECK(displayName("") == "Machine");
+}
+static void notes() {
+    CHECK(noteText("dozer", {0, 2}) == "Dozer: forward 1, reverse 3");
+    CHECK(noteText("dozer", {0, -1}) == "Dozer: forward 1, reverse same");
+}
+
+// ---- memory
+static bool has(const Memory& m, const char* save, const char* machine, int f, int b) {
+    auto r = m.get(save, machine);
+    return r && is(*r, f, b);
+}
+static void roundTrip() {
+    Memory m; m.set("valley.save", "dozer", {0, 2}); m.set("valley.save", "hauler", {1, -1});
+    Memory n; n.parse(m.write());
+    CHECK(has(n, "valley.save", "dozer", 0, 2));
+    CHECK(has(n, "valley.save", "hauler", 1, -1));
+}
+static void fileFormat() {
+    Memory m; m.set("valley.2.save", "dozer_2", {0, 2}); m.set("valley.2.save", "hauler", {1, -1});
+    CHECK(m.write() == "# Direction Ranges memory 1\nvalley.2.save\tdozer_2\t1\t3\nvalley.2.save\thauler\t2\t-\n");
+}
+static void savesApart() {
+    Memory m; m.set("valley.save", "dozer", {0, 2}); m.set("valley.2.save", "dozer", {1, 1});
+    CHECK(has(m, "valley.save", "dozer", 0, 2));
+    CHECK(has(m, "valley.2.save", "dozer", 1, 1));
+}
+static void badLinesSkipped() {
+    Memory m;
+    m.parse("# x\nvalley.save\tdozer\t1\t3\r\nvalley.save\thauler\tx\t3\nvalley.save\tloader\t0\t1\n"
+            "valley.save\ttruck\t99999999999\t1\nvalley.save\thaul");
+    CHECK(has(m, "valley.save", "dozer", 0, 2));
+    CHECK(!m.get("valley.save", "hauler"));
+    CHECK(!m.get("valley.save", "loader"));
+    CHECK(!m.get("valley.save", "truck"));
+    CHECK(!m.get("valley.save", "haul"));
+}
+static void emptyText() { Memory m; m.parse(""); CHECK(!m.get("valley.save", "dozer")); }
+static void adoptMoves() {
+    Memory m; m.set("(new)", "dozer", {0, 2}); m.adopt("(new)", "valley.save");
+    CHECK(has(m, "valley.save", "dozer", 0, 2));
+    CHECK(!m.get("(new)", "dozer"));
+}
+static const std::string kMenu = "site 'start' loaded in 473 ms: cells 30, tiles 36\n";
+static const std::string kSite = "site 'Valley' loaded in 15202 ms: cells 5052, tiles 758\n";
+static const std::string kLoaded = "save: loaded at tick 3208436, 35 of 35 record(s) on 28 machine(s), on foot, from "
+                                   "C:\\Users\\A B\\Dirt Town\\1/saves/valley.2.save\n";
+static const std::string kWrote = "save: wrote C:\\Users\\A B\\Dirt Town\\1/saves/flower_hill.save at tick 5, 3 machine(s)\r\n";
+
+static void trackerNothingYet() { SaveTracker t; t.feed("main menu\n"); CHECK(t.name() == "(unknown)"); }
+static void trackerLoaded() { SaveTracker t; t.feed(kMenu + kLoaded + kSite); CHECK(t.name() == "valley.2.save"); }
+static void trackerNewGame() {
+    SaveTracker t; t.feed(kLoaded + kSite + kMenu + kSite);
+    CHECK(t.name() == "(new)");
+    t.feed(kWrote);
+    CHECK(t.name() == "flower_hill.save");
+}
+static void trackerCountsSites() {
+    SaveTracker t; t.feed(kMenu); const int a = t.sites();
+    t.feed(kLoaded + kSite); CHECK(t.sites() == a + 1);
+    t.feed(kWrote); CHECK(t.sites() == a + 1);
+}
+static void trackerPartialLines() {
+    SaveTracker t; const std::string all = kMenu + kLoaded + kSite;
+    for (char c : all) t.feed(std::string_view(&c, 1));
+    CHECK(t.name() == "valley.2.save");
+}
+static void trackerIgnoresBackups() {
+    SaveTracker t; t.feed(kLoaded + kSite + "save: set C:/x/saves/a.save aside as C:/x/backup\\a-1.save\n");
+    CHECK(t.name() == "valley.2.save");
+}
+static void adoptReplacesOldSave() {   // the old file of that name is gone: a new game wrote it afresh
+    Memory m; m.set("valley.save", "hauler", {1, 1}); m.set("(new)", "dozer", {0, 2}); m.adopt("(new)", "valley.save");
+    CHECK(!m.get("valley.save", "hauler"));
+    CHECK(has(m, "valley.save", "dozer", 0, 2));
+}
+static void forgetDrops() {
+    Memory m; m.set("(new)", "dozer", {0, 2}); m.set("valley.save", "dozer", {1, 1}); m.forget("(new)");
+    CHECK(!m.get("(new)", "dozer"));
+    CHECK(has(m, "valley.save", "dozer", 1, 1));
+}
+
+static void newGameQuitAtOnce() {   // written and back in the menu before the log is read again
+    SaveTracker t; Memory m;
+    followLog(kMenu + kSite, t, m);
+    m.set(t.name(), "dozer", {0, 2});
+    CHECK(followLog(kWrote + kMenu, t, m));
+    CHECK(has(m, "flower_hill.save", "dozer", 0, 2));
+    CHECK(!m.get("(new)", "dozer"));
+}
+static void abandonedNewGameForgotten() {
+    SaveTracker t; Memory m;
+    followLog(kMenu + kSite, t, m);
+    m.set(t.name(), "dozer", {0, 2});
+    followLog(kMenu + kSite, t, m);
+    CHECK(!m.get("(new)", "dozer"));
+}
+static void loadedSaveKeepsEntries() {
+    SaveTracker t; Memory m; m.set("valley.2.save", "dozer", {0, 2});
+    followLog(kMenu + kLoaded + kSite + kWrote, t, m);
+    CHECK(has(m, "valley.2.save", "dozer", 0, 2));
+}
+
+// ---- files
+static void blockedWriteIsReported() {   // a virus scanner or a sync tool has the file open: the caller tries again
+    const std::wstring path = L"build\\test.saved.txt";
+    CHECK(ReplaceFileText(path, "old"));
+    HANDLE held = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    CHECK(held != INVALID_HANDLE_VALUE);
+    CHECK(!ReplaceFileText(path, "new"));
+    CloseHandle(held);
+    CHECK(ReplaceFileText(path, "new"));
+    char got[8] = "";
+    DWORD n = 0;
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    CHECK(ReadFile(f, got, sizeof got - 1, &n, nullptr) && std::string(got, n) == "new");
+    CloseHandle(f);
+    DeleteFileW(path.c_str());
+}
+
+int main() {
+    blockedWriteIsReported();
+    motionReverse(); motionIgnoresCreep(); motionBackToForward(); motionStoppedBecomesForward();
+    startsForward(); reverseFromStandstill(); leverDeadZone(); keepsForwardWhileRolling(); flipsWhenTurnedBack();
+    neutralRollKeepsReverse(); stoppedBecomesForward(); resetGoesForward();
+    unsetReverseMirrors(); pickInReverse(); pickInForwardKeepsReverse(); samePickBothWays(); rememberedApplied();
+    pressingTheSameRangeSetsIt(); refusedPressIgnored();
+    tooHighFallsBack(); newMachineNotAPick();
+    names(); notes();
+    roundTrip(); fileFormat(); savesApart(); badLinesSkipped(); emptyText(); adoptMoves(); adoptReplacesOldSave(); forgetDrops();
+    trackerNothingYet(); trackerLoaded(); trackerNewGame(); trackerCountsSites(); trackerPartialLines(); trackerIgnoresBackups();
+    newGameQuitAtOnce(); abandonedNewGameForgotten(); loadedSaveKeepsEntries();
+    if (g_failed) { std::printf("%d check(s) failed\n", g_failed); return 1; }
+    std::puts("all passed");
+    return 0;
+}

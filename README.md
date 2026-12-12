@@ -1,0 +1,20 @@
+# Direction Ranges
+
+A Dirt Town mod by drepamig: one speed range going forward and another in reverse, remembered for each machine in each
+save. What it does and how to use it is in [mod/README.md](mod/README.md).
+
+## Build
+
+Needs Windows and Visual Studio with the C++ tools.
+
+    build.bat test    the tests of the rules, no game needed
+    build.bat mod     build\direction_ranges, ready to copy into the game's mods folder
+    build.bat zip     both, then dist\Direction Ranges 1.0.0.zip
+
+- `src/logic.h`: direction, range choice and note text
+- `src/range_memory.h`: the remembered ranges, and which save is being played
+- `src/replace_file.h`: writing a file safely
+- `src/direction_ranges.cpp`: the part that touches the game, for build 5c25db8fe242 only
+- `sdk/modloader.h`: from the [Dirt Town Mod Loader](https://github.com/veilednet/DirtTownModLoader) by veilednet, MIT
+
+MIT licence, see [LICENSE](LICENSE).

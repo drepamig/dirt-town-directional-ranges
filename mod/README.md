@@ -1,0 +1,62 @@
+# Direction Ranges 1.0.0
+
+by drepamig
+
+Use one speed range going forward and another in reverse. Push in range 1 and back up in range 3 without touching a
+number key on every pass. The mod remembers both ranges for each machine, separately in each save.
+
+## What you need
+
+- Dirt Town 0.2.0, build 5c25db8fe242. On any other build the mod stays off and the game runs as usual.
+- The Dirt Town Mod Loader by veilednet, 3.0.0 or newer: https://www.nexusmods.com/dirttown/mods/87
+
+## Install
+
+Close the game. Open the zip and drag its `mods` folder into the Dirt Town folder, next to `dirttown.exe`.
+
+## How to use it
+
+1. Drive forward and press the number of the range you want, the way you always do.
+2. Back up and press the range you want in reverse.
+
+A note shows what is set, such as `Dozer: forward 1, reverse 3`. From then on the range changes by itself when you
+change direction. Climb in again later and the note shows what the machine remembers.
+
+- It works with whatever keys, buttons or menu you pick ranges with.
+- Standing still counts as forward, so set the reverse range while you are backing up.
+- Until you set a reverse range, the machine uses one range both ways, as without the mod. The note says `reverse same`.
+- The range does not change while the machine is still rolling the other way.
+- Machines from mods go by the way they move, so their reverse range comes in just after they start rolling back.
+  Wait until the machine is rolling back before you press the range for reverse, or it is taken as forward. Rolling
+  backwards down a hill counts as reverse on those machines.
+- Only the machine you sit in is changed.
+
+## Settings
+
+`mod_configs\direction_ranges.ini` in the Dirt Town folder appears after the first start:
+
+| Setting | Default | |
+|---|---|---|
+| `on off key` | `0` | Turns the mod on or off while you play |
+| `enabled` | `true` | Whether the mod is on when the game starts |
+| `show notes` | `true` | The notes when you set a range or climb in |
+
+The remembered ranges are in `mod_configs\direction_ranges.saved.txt`. Delete that file, with the game closed, to
+forget them all.
+
+## Good to know
+
+- Only tested in single player, and not yet together with AutoDump routes.
+- Your saves and the game's files are not changed.
+- If something is wrong, `mods\modloader.log` has lines starting with `direction_ranges:`. Please include them when you
+  report a problem.
+
+## Remove
+
+Close the game and delete `mods\direction_ranges`. You can also delete the two `direction_ranges` files in
+`mod_configs`.
+
+## Licence
+
+MIT, copyright (c) 2026 drepamig. Built with the mod kit of the Dirt Town Mod Loader, MIT, copyright (c) 2026
+veilednet. Both are in `LICENSE.txt`.
