@@ -3,6 +3,8 @@
 A Dirt Town mod by drepamig: one speed range going forward and another in reverse, remembered for each machine in each
 save. What it does and how to use it is in [mod/README.md](mod/README.md).
 
+**[Download it from Nexus Mods](https://www.nexusmods.com/dirttown/mods/299)**
+
 ## Build
 
 Needs Windows and Visual Studio with the C++ tools.
