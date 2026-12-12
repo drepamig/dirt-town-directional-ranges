@@ -28,7 +28,7 @@ change direction. Climb in again later and the note shows what the machine remem
 - The range does not change while the machine is still rolling the other way.
 - Machines from mods go by the way they move, so their reverse range comes in just after they start rolling back.
   Wait until the machine is rolling back before you press the range for reverse, or it is taken as forward. Rolling
-  backwards down a hill counts as reverse on those machines.
+  backward down a hill counts as reverse on those machines.
 - Only the machine you sit in is changed.
 
 ## Settings
@@ -56,7 +56,7 @@ forget them all.
 Close the game and delete `mods\direction_ranges`. You can also delete the two `direction_ranges` files in
 `mod_configs`.
 
-## Licence
+## License
 
 MIT, copyright (c) 2026 drepamig. Built with the mod kit of the Dirt Town Mod Loader, MIT, copyright (c) 2026
 veilednet. Both are in `LICENSE.txt`.

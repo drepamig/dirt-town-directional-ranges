@@ -17,4 +17,4 @@ Needs Windows and Visual Studio with the C++ tools.
 - `src/direction_ranges.cpp`: the part that touches the game, for build 5c25db8fe242 only
 - `sdk/modloader.h`: from the [Dirt Town Mod Loader](https://github.com/veilednet/DirtTownModLoader) by veilednet, MIT
 
-MIT licence, see [LICENSE](LICENSE).
+MIT license, see [LICENSE](LICENSE).

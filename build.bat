@@ -23,7 +23,7 @@ cl %CF% src\direction_ranges.cpp /LD /Fe:build\direction_ranges.dll /link user32
 copy /y build\direction_ranges.dll build\direction_ranges\ >nul
 copy /y mod\mod.toml build\direction_ranges\ >nul
 copy /y mod\README.md build\direction_ranges\ >nul
-copy /y /b LICENSE+mod\licence-gap.txt+sdk\LICENSE build\direction_ranges\LICENSE.txt >nul
+copy /y /b LICENSE+mod\license-gap.txt+sdk\LICENSE build\direction_ranges\LICENSE.txt >nul
 exit /b 0
 
 :zip
