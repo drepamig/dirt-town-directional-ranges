@@ -63,6 +63,46 @@ double ForwardSpeed(uintptr_t machine, Vec2 v) {
     const float* facing = (const float*)(*(const uintptr_t*)(machine + kBodies) + kBodyFacing);
     return v.x * facing[0] + v.z * facing[2];
 }
+// The blade, for the full speed with the blade up: where its lift stands, how far up it goes, and the grade hold.
+constexpr size_t kGradeHold = 0x5BC;                                   // any machine: 1 while its grade hold is on
+constexpr size_t kDozerClass = 0x1DC2640, kDozerLift = 0x1410, kDozerSpec = 0x1008, kSpecLiftMax = 0x480;
+constexpr size_t kModSpec = 0x1048, kSpecJoints = 0x38, kJointSize = 0xC0, kSpecMounts = 0x50, kMountSize = 0x60;
+constexpr size_t kJointSlides = 0x20, kJointBodies = 0x24, kJointMax = 0x54, kJointMount = 0x58, kMountBodies = 0x20;
+constexpr size_t kSpecHasHold = 0x930, kSpecHoldBody = 0x8F0;
+constexpr uint32_t kJointAngle = 0x1AB7C0;                             // reads a joint: radians for a hinge
+constexpr unsigned char kJointAngleStart[] = { 0x56, 0x53, 0x48, 0x83, 0xEC, 0x58, 0x48, 0x8D, 0x1C, 0x52 };
+constexpr double kDegrees = 57.29577951308232;
+
+struct Lift { bool known = false; int joint = -1; double maxDeg = 0; };  // joint -1: the game's own dozer
+Lift FindLift(uintptr_t machine) {
+    if (*(const uintptr_t*)machine == (uintptr_t)ml->game + kDozerClass)
+        return {true, -1, *(const float*)(*(const uintptr_t*)(machine + kDozerSpec) + kSpecLiftMax)};
+    if (!IsModMachine(machine) || std::memcmp(ml->game + kJointAngle, kJointAngleStart, sizeof kJointAngleStart)) return {};
+    const uintptr_t spec = *(const uintptr_t*)(machine + kModSpec);
+    if (!*(const char*)(spec + kSpecHasHold)) return {};
+    JointShape joints[64], mounts[16];
+    int jointCount = 0, mountCount = 0;
+    const uintptr_t j0 = *(const uintptr_t*)(spec + kSpecJoints), j1 = *(const uintptr_t*)(spec + kSpecJoints + 8);
+    for (uintptr_t j = j0; j < j1 && jointCount < 64; j += kJointSize) {
+        const int* bodies = (const int*)(j + kJointBodies);
+        // a mount's axes are listed as joints as well; those are not hinges
+        joints[jointCount++] = {!*(const char*)(j + kJointSlides) && *(const int*)(j + kJointMount) < 0, bodies[0], bodies[1]};
+    }
+    const uintptr_t m0 = *(const uintptr_t*)(spec + kSpecMounts), m1 = *(const uintptr_t*)(spec + kSpecMounts + 8);
+    for (uintptr_t m = m0; m < m1 && mountCount < 16; m += kMountSize) {
+        const int* bodies = (const int*)(m + kMountBodies);
+        mounts[mountCount++] = {false, bodies[0], bodies[1]};
+    }
+    const int j = liftJoint(joints, jointCount, mounts, mountCount, *(const int*)(spec + kSpecHoldBody));
+    if (j < 0) return {};
+    return {true, j, *(const float*)(j0 + j * kJointSize + kJointMax) * kDegrees};
+}
+double LiftDegrees(uintptr_t machine, const Lift& lift) {
+    if (lift.joint < 0) return *(const float*)(machine + kDozerLift) * kDegrees;
+    return ((float (*)(uintptr_t, size_t))(ml->game + kJointAngle))(machine, (size_t)lift.joint) * kDegrees;
+}
+bool GradeHold(uintptr_t machine) { return *(const char*)(machine + kGradeHold) != 0; }
+
 float Lever(uintptr_t site) {
     const int seat = *(const int*)(site + kSiteSeat);
     const uintptr_t inputs = *(const uintptr_t*)(site + kSiteInputs);
@@ -141,6 +181,9 @@ RangeKeeper g_keeper;
 DirectionTracker g_direction;
 Dir g_dir = Dir::Forward;
 double g_pos[3];
+Lift g_lift;
+BladeWatch g_blade;
+bool g_bladeSpeed = false;                                             // the setting "blade up full speed"
 bool g_havePos = false;
 
 bool SettingOn(const char* name) {
@@ -174,6 +217,8 @@ void AfterGetRanges(RangeInfo* out, RangeCtx* ctx) {
         g_entered = g_havePos = false;
         g_direction.reset();
         g_dir = Dir::Forward;
+        g_lift = {};
+        g_blade.reset();
     }
     if (!g_enabled) { LetGo(ctx->picks); return; }
     const int count = machine && out->ranges ? (int)(out->ranges->end - out->ranges->begin) : 0;
@@ -188,11 +233,18 @@ void AfterGetRanges(RangeInfo* out, RangeCtx* ctx) {
         g_machineName = name;
         g_keeper.enter(g_memory.get(g_save.name(), g_machineName).value_or(Ranges{}), pick->index, count);
         g_entered = true;
+        g_lift = FindLift(machine);
         pressed = -1;                                                  // meant for what was driven before
         ml->Log(MOD, "in %s: %d ranges, direction from its %s", name, count, IsModMachine(machine) ? "motion" : "lever");
+        if (g_lift.known) ml->Log(MOD, "it has a dozer blade that lifts to %.1f degrees", g_lift.maxDeg);
         Note();
     }
-    const Choice c = g_keeper.update(g_dir, pick->index, count, pressed);
+    const bool full = g_bladeSpeed && g_blade.up();
+    if (full && !g_memory.get(g_save.name(), g_machineName)) {         // or its range would be lost to the top one
+        g_memory.set(g_save.name(), g_machineName, g_keeper.ranges());
+        g_dirty = true;
+    }
+    const Choice c = g_keeper.update(g_dir, pick->index, count, pressed, full);
     if (c.index < 0 || c.index >= count) return;                       // the game reads its list with this, unchecked
     if (c.picked) {
         FollowLog();
@@ -220,7 +272,12 @@ void Tick(uintptr_t site) {
         told = true;
         return;
     }
-    if (ml->KeyPressed(MOD, "on off key")) {
+    const bool bladeKey = ml->KeyPressed(MOD, "blade up key"), onOffKey = ml->KeyPressed(MOD, "on off key");
+    if (bladeKey) {                                                    // Ctrl+0 may count as 0 as well
+        g_bladeSpeed = !g_bladeSpeed;
+        ml->SetSetting(MOD, "blade up full speed", g_bladeSpeed ? "true" : "false");
+        ml->Toast(g_bladeSpeed ? "Full speed with the blade up: on" : "Full speed with the blade up: off");
+    } else if (onOffKey) {
         g_enabled = !g_enabled;
         ml->SetSetting(MOD, "enabled", g_enabled ? "true" : "false");
         ml->Toast(g_enabled ? "Directional Ranges on" : "Directional Ranges off");
@@ -240,6 +297,19 @@ void Tick(uintptr_t site) {
     g_havePos = true;
     g_dir = IsModMachine(g_machine) ? g_direction.updateByMotion(ForwardSpeed(g_machine, v), kStep)
                                     : g_direction.update(Lever(site), v, kStep);
+    if (!g_bladeSpeed) g_blade.reset();
+    else if (g_lift.known) {
+        const double lift = LiftDegrees(g_machine, g_lift);
+        const bool hold = GradeHold(g_machine), was = g_blade.up();
+        g_blade.update(lift, g_lift.maxDeg, hold);
+        // TEST BUILD, remove before release: the readings, to compare with what is on screen
+        static double seen = 1e9; static bool seenHold = false;
+        if (was != g_blade.up() || hold != seenHold || std::abs(lift - seen) >= 5) {
+            ml->Log(MOD, "blade %.1f of %.1f, grade hold %s: %s", lift, g_lift.maxDeg, hold ? "on" : "off",
+                    g_blade.up() ? "full speed" : "own ranges");
+            seen = lift; seenHold = hold;
+        }
+    }
 }
 void OnTick(uintptr_t site) {
     AcquireSRWLockExclusive(&g_lock);
@@ -265,6 +335,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID reserved) {
     g_memory.parse(ReadFrom(g_memoryPath, 0, &size));
     g_memory.forget(SaveTracker::kNew);                                // a new game that was never written
     g_enabled = SettingOn("enabled");
+    g_bladeSpeed = SettingOn("blade up full speed");
     const int tick = ml->Subscribe(MOD, ML_TICK, (void*)&OnTick);
     g_hooked = tick && ml->HookCall(MOD, kCallSite, kGetRanges, (void*)&GetRangesHook, (void**)&g_getRanges);
     int heard = 0;

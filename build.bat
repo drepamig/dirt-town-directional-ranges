@@ -32,6 +32,6 @@ call "%~f0" mod || exit /b 1
 if exist dist rmdir /s /q dist
 mkdir dist\mods\directional_ranges
 copy /y build\directional_ranges\*.* dist\mods\directional_ranges\ >nul || exit /b 1
-"%SystemRoot%\System32\tar.exe" -a -c -f "dist\Directional Ranges 1.0.0.zip" -C dist mods || exit /b 1
+"%SystemRoot%\System32\tar.exe" -a -c -f "dist\Directional Ranges 1.1.0.zip" -C dist mods || exit /b 1
 rmdir /s /q dist\mods
 exit /b 0

@@ -49,6 +49,7 @@ struct Choice { int index; bool picked; };   // picked: the player just set a ra
 // the one handed out last, the player picked it, and it counts for the direction being driven. `pressed` is the range
 // asked for since the last update (-1: none): pressing the range the machine is already in changes nothing in the
 // game, but it is a choice for this direction all the same.
+// `full` hands out the top range instead, both ways. A range picked meanwhile wins until `full` has been off again.
 class RangeKeeper {
 public:
     void enter(Ranges remembered, int gameIndex, int count) {
@@ -56,11 +57,14 @@ public:
         ranges_.forward = ok(remembered.forward) ? remembered.forward : gameIndex;
         ranges_.reverse = ok(remembered.reverse) ? remembered.reverse : -1;
         last_ = gameIndex;
+        pickWins_ = false;
     }
-    Choice update(Dir dir, int gameIndex, int count, int pressed = -1) {
+    Choice update(Dir dir, int gameIndex, int count, int pressed = -1, bool full = false) {
         const bool picked = (gameIndex != last_ || gameIndex == pressed) && gameIndex >= 0 && gameIndex < count;
         if (picked) (dir == Dir::Forward ? ranges_.forward : ranges_.reverse) = gameIndex;
+        pickWins_ = full && (pickWins_ || picked);
         last_ = dir == Dir::Reverse && ranges_.reverse >= 0 ? ranges_.reverse : ranges_.forward;
+        if (full && !pickWins_) last_ = count - 1;
         return {last_, picked};
     }
     Ranges ranges() const { return ranges_; }
@@ -68,7 +72,35 @@ public:
 private:
     Ranges ranges_;
     int last_ = -1;
+    bool pickWins_ = false;
 };
+
+// Whether a dozer's blade is all the way up with the grade hold off. Lowering it has to go a little further than
+// raising it, so a blade that sags or bounces on the way does not change the range back and forth.
+class BladeWatch {
+public:
+    bool update(double liftDeg, double maxDeg, bool gradeHold) {
+        up_ = !gradeHold && liftDeg >= maxDeg - (up_ ? kLowered : kRaised);
+        return up_;
+    }
+    void reset() { up_ = false; }
+    bool up() const { return up_; }
+
+private:
+    static constexpr double kRaised = 1, kLowered = 3;     // degrees below the highest point
+    bool up_ = false;
+};
+
+// Finds the joint that lifts a dozer's blade in a machine mod, whatever it is called: the blade sits on a mount, the
+// mount on an arm, and the arm on the hull (body 0) by a hinge. `edge` is the body the grade hold follows. -1: the
+// machine is not built like that, as graders and loaders are not.
+struct JointShape { bool hinge; int parent, child; };
+inline int liftJoint(const JointShape* joints, int jointCount, const JointShape* mounts, int mountCount, int edge) {
+    for (int m = 0; m < mountCount; m++)
+        for (int j = 0; mounts[m].child == edge && j < jointCount; j++)
+            if (joints[j].hinge && joints[j].parent == 0 && joints[j].child == mounts[m].parent) return j;
+    return -1;
+}
 
 // "delivered_cat_d6xe" -> "Cat d6xe"
 inline std::string displayName(std::string_view machineName) {

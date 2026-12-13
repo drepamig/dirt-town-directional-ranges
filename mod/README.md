@@ -1,4 +1,4 @@
-# Directional Ranges 1.0.0
+# Directional Ranges 1.1.0
 
 by drepamig
 
@@ -31,6 +31,17 @@ change direction. Climb in again later and the note shows what the machine remem
   backward down a hill counts as reverse on those machines.
 - Only the machine you sit in is changed.
 
+## Full speed with the blade up
+
+Press `Ctrl+0` to turn this on; it starts out off. A dozer then uses its top range, forward and reverse, whenever the
+blade is all the way up and grade hold is off. Lower the blade a little or turn grade hold on and your own ranges are
+back.
+
+- A range key pressed with the blade up still sets the range for that direction. The dozer uses your ranges from then
+  on, until you lower the blade and raise it again.
+- It works in the game's own dozer and in dozers from mods that are built the same way, with a blade on a lift arm and
+  a grade hold. Graders and loaders are left alone.
+
 ## Settings
 
 `mod_configs\directional_ranges.ini` in the Dirt Town folder appears after the first start:
@@ -39,6 +50,8 @@ change direction. Climb in again later and the note shows what the machine remem
 |---|---|---|
 | `on off key` | `0` | Turns the mod on or off while you play |
 | `enabled` | `true` | Whether the mod is on when the game starts |
+| `blade up key` | `Ctrl+0` | Turns full speed with the blade up on or off |
+| `blade up full speed` | `false` | Whether that is on when the game starts |
 | `show notes` | `true` | The notes when you set a range or climb in |
 
 The remembered ranges are in `mod_configs\directional_ranges.saved.txt`. Delete that file, with the game closed, to

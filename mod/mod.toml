@@ -1,5 +1,5 @@
 name = "Directional Ranges"
-version = "1.0.0"
+version = "1.1.0"
 author = "drepamig"
 description = "One speed range going forward and another in reverse, remembered for each machine in each save."
 loader = "3.0"
@@ -15,6 +15,16 @@ help = "Turns Directional Ranges on or off."
 name = "enabled"
 default = true
 help = "Separate ranges for forward and reverse. The key above writes this. Read when the game starts."
+
+[[setting]]
+name = "blade up key"
+default = "Ctrl+0"
+help = "Turns full speed with the blade up on or off."
+
+[[setting]]
+name = "blade up full speed"
+default = false
+help = "Dozers use their top range while the blade is all the way up and grade hold is off. The key above writes this. Read when the game starts."
 
 [[setting]]
 name = "show notes"

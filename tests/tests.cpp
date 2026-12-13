@@ -120,6 +120,74 @@ static void newMachineNotAPick() {
     CHECK(is(k.ranges(), 0, 2));
 }
 
+// ---- full speed with the blade up
+static void bladeUpNearTheTop() {
+    BladeWatch b;
+    CHECK(!b.update(23.8, 25, false));
+    CHECK(b.update(24.1, 25, false));
+}
+static void bladeStaysUpUntilLowered() {   // it sags and bounces a little while driving
+    BladeWatch b; b.update(25, 25, false);
+    CHECK(b.update(22.5, 25, false));
+    CHECK(!b.update(21.9, 25, false));
+    CHECK(!b.update(23, 25, false));
+}
+static void gradeHoldKeepsOwnRanges() {
+    BladeWatch b;
+    CHECK(!b.update(25, 25, true));
+    CHECK(b.update(25, 25, false));
+    CHECK(!b.update(25, 25, true));
+}
+static void bladeUnknownIsNotUp() { BladeWatch b; b.update(25, 25, false); b.reset(); CHECK(!b.up()); }
+
+static void fullSpeedBothWays() {
+    RangeKeeper k; k.enter({0, 1}, 0, 3);
+    CHECK(is(k.update(Dir::Forward, 0, 3, -1, true), 2, false));
+    CHECK(is(k.update(Dir::Reverse, 2, 3, -1, true), 2, false));
+    CHECK(is(k.ranges(), 0, 1));
+    CHECK(is(k.update(Dir::Reverse, 2, 3, -1, false), 1, false));
+    CHECK(is(k.update(Dir::Forward, 1, 3, -1, false), 0, false));
+}
+static void pickWithBladeUpWins() {   // until the blade has been lowered and raised again
+    RangeKeeper k; k.enter({0, 2}, 0, 3);
+    k.update(Dir::Forward, 0, 3, -1, true);
+    CHECK(is(k.update(Dir::Forward, 1, 3, 1, true), 1, true));
+    CHECK(is(k.ranges(), 1, 2));
+    CHECK(is(k.update(Dir::Forward, 1, 3, -1, true), 1, false));
+    CHECK(is(k.update(Dir::Forward, 1, 3, -1, false), 1, false));
+    CHECK(is(k.update(Dir::Forward, 1, 3, -1, true), 2, false));
+}
+static void pressingTopWithBladeUpSetsIt() {
+    RangeKeeper k; k.enter({0, 1}, 0, 3);
+    k.update(Dir::Forward, 0, 3, -1, true);
+    CHECK(is(k.update(Dir::Forward, 2, 3, 2, true), 2, true));
+    CHECK(is(k.ranges(), 2, 1));
+}
+static void newMachineForgetsThePick() {
+    RangeKeeper k; k.enter({0, 1}, 0, 3);
+    k.update(Dir::Forward, 1, 3, 1, true);
+    k.enter({0, 1}, 0, 3);
+    CHECK(is(k.update(Dir::Forward, 0, 3, -1, true), 2, false));
+}
+
+// The shapes of installed machines: body 0 is the hull.
+static void liftOfADozer() {
+    const JointShape joints[] = {{true, 0, 1}}, mounts[] = {{false, 1, 2}};
+    CHECK(liftJoint(joints, 1, mounts, 1, 2) == 0);
+}
+static void liftIsNotTheFirstJoint() {   // a ripper on the same hull, and the mount's own axes listed as joints
+    const JointShape joints[] = {{true, 0, 3}, {false, 1, 2}, {true, 0, 1}}, mounts[] = {{false, 1, 2}};
+    CHECK(liftJoint(joints, 3, mounts, 1, 2) == 2);
+}
+static void noLiftOnAGrader() {   // hitch, drawbar roll, lift; the mount holds a carrier the blade slides on
+    const JointShape joints[] = {{true, 0, 1}, {true, 0, 2}, {true, 2, 3}, {false, 4, 5}}, mounts[] = {{false, 3, 4}};
+    CHECK(liftJoint(joints, 4, mounts, 1, 5) == -1);
+}
+static void noLiftOnALoader() {   // boom, then the bucket on a hinge
+    const JointShape joints[] = {{true, 1, 2}, {true, 2, 3}};
+    CHECK(liftJoint(joints, 2, nullptr, 0, 3) == -1);
+}
+
 // ---- words
 static void names() {
     CHECK(displayName("delivered_cat_d6xe") == "Cat d6xe");
@@ -252,6 +320,9 @@ int main() {
     unsetReverseMirrors(); pickInReverse(); pickInForwardKeepsReverse(); samePickBothWays(); rememberedApplied();
     pressingTheSameRangeSetsIt(); refusedPressIgnored();
     tooHighFallsBack(); newMachineNotAPick();
+    bladeUpNearTheTop(); bladeStaysUpUntilLowered(); gradeHoldKeepsOwnRanges(); bladeUnknownIsNotUp();
+    fullSpeedBothWays(); pickWithBladeUpWins(); pressingTopWithBladeUpSetsIt(); newMachineForgetsThePick();
+    liftOfADozer(); liftIsNotTheFirstJoint(); noLiftOnAGrader(); noLiftOnALoader();
     names(); notes();
     roundTrip(); fileFormat(); savesApart(); badLinesSkipped(); emptyText(); adoptMoves(); adoptReplacesOldSave(); forgetDrops();
     trackerNothingYet(); trackerLoaded(); trackerNewGame(); trackerCountsSites(); trackerPartialLines(); trackerIgnoresBackups();
