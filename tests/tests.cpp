@@ -1,3 +1,4 @@
+#include "builds.h"
 #include "logic.h"
 #include "range_memory.h"
 #include "replace_file.h"
@@ -312,7 +313,33 @@ static void blockedWriteIsReported() {   // a virus scanner or a sync tool has t
     DeleteFileW(path.c_str());
 }
 
+// ---- game builds
+static void knownBuilds() {
+    const Build* a = FindBuild("5c25db8fe242");
+    const Build* b = FindBuild("25c710534b58");
+    CHECK(a && a->callSite == 0x8A0BBE && a->modMachineClass == 0x1DC18C0);
+    CHECK(b && b->callSite == 0x90FF2E && b->modMachineClass == 0x1E434E0);
+}
+static void bladeAddressesPerBuild() {
+    for (const Build& x : kBuilds) {
+        CHECK(x.jointAngleStartSize >= 8 && x.jointAngleStartSize <= sizeof x.jointAngleStart);
+        CHECK(x.jointAngleStart[x.jointAngleStartSize - 1] == 0x52);   // both start lea rbx,[rdx+rdx*2] after the pushes
+        CHECK(x.specHoldEdge < x.specHasHold && x.dozerClass != x.modMachineClass);
+    }
+    const Build* a = FindBuild("5c25db8fe242");
+    const Build* b = FindBuild("25c710534b58");
+    CHECK(a->jointSize == 0xC0 && a->modSpec == 0x1048 && a->specHoldEdge == 0x8F4 && a->jointAngle == 0x1AB7C0);
+    CHECK(b->jointSize == 0xE0 && b->modSpec == 0x12E8 && b->specHoldEdge == 0xAF4 && b->jointAngle == 0x1BE6A0);
+}
+static void otherBuildsRefused() {
+    CHECK(!FindBuild("3c3449b46d64"));   // public for one day, never tried
+    CHECK(!FindBuild("5c25db8"));
+    CHECK(!FindBuild(""));               // the loader did not find the id
+    CHECK(!FindBuild(nullptr));
+}
+
 int main() {
+    knownBuilds(); bladeAddressesPerBuild(); otherBuildsRefused();
     blockedWriteIsReported();
     motionReverse(); motionIgnoresCreep(); motionBackToForward(); motionStoppedBecomesForward();
     startsForward(); reverseFromStandstill(); leverDeadZone(); keepsForwardWhileRolling(); flipsWhenTurnedBack();
