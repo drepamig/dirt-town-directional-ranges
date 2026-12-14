@@ -68,7 +68,7 @@ constexpr size_t kGradeHold = 0x5BC;                                   // any ma
 constexpr size_t kDozerClass = 0x1DC2640, kDozerLift = 0x1410, kDozerSpec = 0x1008, kSpecLiftMax = 0x480;
 constexpr size_t kModSpec = 0x1048, kSpecJoints = 0x38, kJointSize = 0xC0, kSpecMounts = 0x50, kMountSize = 0x60;
 constexpr size_t kJointSlides = 0x20, kJointBodies = 0x24, kJointMax = 0x54, kJointMount = 0x58, kMountBodies = 0x20;
-constexpr size_t kSpecHasHold = 0x930, kSpecHoldBody = 0x8F0;
+constexpr size_t kSpecHasHold = 0x930, kSpecHoldEdge = 0x8F4;   // the blade; the body before it is the hull
 constexpr uint32_t kJointAngle = 0x1AB7C0;                             // reads a joint: radians for a hinge
 constexpr unsigned char kJointAngleStart[] = { 0x56, 0x53, 0x48, 0x83, 0xEC, 0x58, 0x48, 0x8D, 0x1C, 0x52 };
 constexpr double kDegrees = 57.29577951308232;
@@ -93,7 +93,7 @@ Lift FindLift(uintptr_t machine) {
         const int* bodies = (const int*)(m + kMountBodies);
         mounts[mountCount++] = {false, bodies[0], bodies[1]};
     }
-    const int j = liftJoint(joints, jointCount, mounts, mountCount, *(const int*)(spec + kSpecHoldBody));
+    const int j = liftJoint(joints, jointCount, mounts, mountCount, *(const int*)(spec + kSpecHoldEdge));
     if (j < 0) return {};
     return {true, j, *(const float*)(j0 + j * kJointSize + kJointMax) * kDegrees};
 }
