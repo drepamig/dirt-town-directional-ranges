@@ -1,3 +1,4 @@
+#include "builds.h"
 #include "logic.h"
 #include "range_memory.h"
 #include "replace_file.h"
@@ -244,7 +245,22 @@ static void blockedWriteIsReported() {   // a virus scanner or a sync tool has t
     DeleteFileW(path.c_str());
 }
 
+// ---- game builds
+static void knownBuilds() {
+    const Build* a = FindBuild("5c25db8fe242");
+    const Build* b = FindBuild("25c710534b58");
+    CHECK(a && a->callSite == 0x8A0BBE && a->modMachineClass == 0x1DC18C0);
+    CHECK(b && b->callSite == 0x90FF2E && b->modMachineClass == 0x1E434E0);
+}
+static void otherBuildsRefused() {
+    CHECK(!FindBuild("3c3449b46d64"));   // public for one day, never tried
+    CHECK(!FindBuild("5c25db8"));
+    CHECK(!FindBuild(""));               // the loader did not find the id
+    CHECK(!FindBuild(nullptr));
+}
+
 int main() {
+    knownBuilds(); otherBuildsRefused();
     blockedWriteIsReported();
     motionReverse(); motionIgnoresCreep(); motionBackToForward(); motionStoppedBecomesForward();
     startsForward(); reverseFromStandstill(); leverDeadZone(); keepsForwardWhileRolling(); flipsWhenTurnedBack();

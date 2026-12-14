@@ -1,4 +1,4 @@
-# Directional Ranges 1.0.0
+# Directional Ranges 1.0.1
 
 by drepamig
 
@@ -7,8 +7,10 @@ number key on every pass. The mod remembers both ranges for each machine, separa
 
 ## What you need
 
-- Dirt Town 0.2.0, build 5c25db8fe242. On any other build the mod stays off and the game runs as usual.
-- The Dirt Town Mod Loader by veilednet, 3.0.0 or newer: https://www.nexusmods.com/dirttown/mods/87
+- Dirt Town 0.2.0, build 25c710534b58 (December 13, 2026) or 5c25db8fe242 (December 10, 2026). The game's main menu
+  shows the build. On any other build the mod stays off and the game runs as usual.
+- The Dirt Town Mod Loader by veilednet: https://www.nexusmods.com/dirttown/mods/87. Build 25c710534b58 needs 4.0.1 or
+  newer, the older build 3.0.0 or newer.
 
 ## Install
 

@@ -6,9 +6,10 @@
 // range than the mod left there, the player picked it. Pressing the range the machine is already in leaves the table
 // alone, so the mod also listens to the game's command function, where every range key, button and menu row ends up.
 //
-// The addresses are for game build 5c25db8fe242 only. On another build the loader may still load the mod on trial, but
-// HookCall checks the game's code first and refuses, and the mod then stays off.
+// The addresses for each supported game build are in builds.h. On any other build the mod stays off, and HookCall also
+// checks the game's code before it changes a call.
 #include "modloader.h"
+#include "builds.h"
 #include "logic.h"
 #include "range_memory.h"
 #include "replace_file.h"
@@ -21,8 +22,7 @@ const char* const MOD = "directional_ranges";
 const MLApi* ml = nullptr;
 
 // ---- the game
-constexpr uint32_t kCallSite = 0x8A0BBE, kGetRanges = 0x8940D0;
-constexpr size_t kSiteSeat = 0x15B5C, kSiteInputs = 0x15978;          // the driven machine's index; input records
+const Build* g_build = nullptr;                                       // the running one; set whenever a hook is in
 constexpr size_t kInputSize = 0xE4, kDrive = 0x00, kTrackLeft = 0x30, kTrackRight = 0x34;
 
 struct FloatVec { const float *begin, *end; };
@@ -33,9 +33,6 @@ struct RangeCtx { uintptr_t site; PickTable* picks; };
 using GetRangesFn = RangeInfo* (*)(RangeInfo* out, RangeCtx* ctx);
 GetRangesFn g_getRanges = nullptr;
 
-// The calls of the command function that can carry a range; the others only ever send one fixed command.
-constexpr uint32_t kCommand = 0x894250, kCommandCalls[] = { 0x896590, 0x897050, 0x8AD255, 0x8ADC3F, 0x8AE33C };
-constexpr int kCommandCount = sizeof kCommandCalls / sizeof kCommandCalls[0];
 constexpr unsigned kRange1 = 0x1E, kRange9 = 0x26;                     // command numbers
 using CommandFn = uintptr_t (*)(void* ctx, unsigned command, unsigned how);
 CommandFn g_command[kCommandCount];
@@ -57,15 +54,15 @@ Pick* FindPick(const PickTable* t, uintptr_t machine) {
 // Machines in the game's mod format are all of one class. Their levers are a list each mod names and orders its own
 // way, so their direction comes from their motion, the way the game's own forward_speed reading works it out: the
 // speed along the facing of the first body.
-constexpr size_t kModMachineClass = 0x1DC18C0, kBodies = 0x1058, kBodyFacing = 0x40;
-bool IsModMachine(uintptr_t machine) { return *(const uintptr_t*)machine == (uintptr_t)ml->game + kModMachineClass; }
+constexpr size_t kBodyFacing = 0x40;
+bool IsModMachine(uintptr_t machine) { return *(const uintptr_t*)machine == (uintptr_t)ml->game + g_build->modMachineClass; }
 double ForwardSpeed(uintptr_t machine, Vec2 v) {
-    const float* facing = (const float*)(*(const uintptr_t*)(machine + kBodies) + kBodyFacing);
+    const float* facing = (const float*)(*(const uintptr_t*)(machine + g_build->bodies) + kBodyFacing);
     return v.x * facing[0] + v.z * facing[2];
 }
 float Lever(uintptr_t site) {
-    const int seat = *(const int*)(site + kSiteSeat);
-    const uintptr_t inputs = *(const uintptr_t*)(site + kSiteInputs);
+    const int seat = *(const int*)(site + g_build->siteSeat);
+    const uintptr_t inputs = *(const uintptr_t*)(site + g_build->siteInputs);
     if (seat < 0 || !inputs) return 0;
     const uintptr_t in = inputs + (size_t)seat * kInputSize;
     const float drive = *(const float*)(in + kDrive);
@@ -259,17 +256,19 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID reserved) {
     }
     if (why != DLL_PROCESS_ATTACH) return TRUE;
     DisableThreadLibraryCalls(h);
-    if (!(ml = MLBind()) || ml->version < 2) { ml = nullptr; return TRUE; }
+    if (!(ml = MLBind()) || ml->version < 3) { ml = nullptr; return TRUE; }
     FindPaths();
     LONGLONG size;
     g_memory.parse(ReadFrom(g_memoryPath, 0, &size));
     g_memory.forget(SaveTracker::kNew);                                // a new game that was never written
     g_enabled = SettingOn("enabled");
     const int tick = ml->Subscribe(MOD, ML_TICK, (void*)&OnTick);
-    g_hooked = tick && ml->HookCall(MOD, kCallSite, kGetRanges, (void*)&GetRangesHook, (void**)&g_getRanges);
+    // without the loader's engine no tick would come, so reverse would never be noticed
+    g_build = ml->engine ? FindBuild(ml->game_id) : nullptr;
+    g_hooked = tick && g_build && ml->HookCall(MOD, g_build->callSite, g_build->getRanges, (void*)&GetRangesHook, (void**)&g_getRanges);
     int heard = 0;
     for (int i = 0; g_hooked && i < kCommandCount; i++)
-        heard += ml->HookCall(MOD, kCommandCalls[i], kCommand, (void*)kCommandHooks[i], (void**)&g_command[i]);
+        heard += ml->HookCall(MOD, g_build->commandCalls[i], g_build->command, (void*)kCommandHooks[i], (void**)&g_command[i]);
     if (g_hooked && heard < kCommandCount)
         ml->Log(MOD, "%d of %d range key hooks are in: pressing the range you are already in may not count", heard, kCommandCount);
     ml->Log(MOD, "%s, %s", g_hooked ? "ready" : "off: this game build is not supported", g_enabled ? "on" : "switched off");
