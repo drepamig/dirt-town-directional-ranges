@@ -1,5 +1,5 @@
 name = "Directional Ranges"
-version = "1.1.1"
+version = "1.1.0"
 author = "drepamig"
 description = "One speed range going forward and another in reverse, remembered for each machine in each save."
 loader = "3.0"

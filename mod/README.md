@@ -1,4 +1,4 @@
-# Directional Ranges 1.1.1
+# Directional Ranges 1.1.0
 
 by drepamig
 

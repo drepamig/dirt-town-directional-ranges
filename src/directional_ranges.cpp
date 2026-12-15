@@ -293,16 +293,7 @@ void Tick(uintptr_t site) {
                                     : g_direction.update(Lever(site), v, kStep);
     if (!g_bladeSpeed) g_blade.reset();
     else if (g_lift.known) {
-        const double lift = LiftDegrees(g_machine, g_lift);
-        const bool hold = GradeHold(g_machine), was = g_blade.up();
-        g_blade.update(lift, g_lift.maxDeg, hold);
-        // TEST BUILD, remove before release: the readings, to compare with what is on screen
-        static double seen = 1e9; static bool seenHold = false;
-        if (was != g_blade.up() || hold != seenHold || std::abs(lift - seen) >= 5) {
-            ml->Log(MOD, "blade %.1f of %.1f, grade hold %s: %s", lift, g_lift.maxDeg, hold ? "on" : "off",
-                    g_blade.up() ? "full speed" : "own ranges");
-            seen = lift; seenHold = hold;
-        }
+        g_blade.update(LiftDegrees(g_machine, g_lift), g_lift.maxDeg, GradeHold(g_machine));
     }
 }
 void OnTick(uintptr_t site) {
