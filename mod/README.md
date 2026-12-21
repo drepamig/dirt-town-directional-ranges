@@ -25,12 +25,15 @@ A note shows what is set, such as `Dozer: forward 1, reverse 3`. From then on th
 change direction. Climb in again later and the note shows what the machine remembers.
 
 - It works with whatever keys, buttons or menu you pick ranges with.
-- Standing still counts as forward, so set the reverse range while you are backing up.
+- Holding the drive control back counts as reverse straight away, even before the machine moves.
+- Standing still with the controls let go keeps the way you drove last, so a range you pick after backing up and
+  stopping is the reverse range.
 - Until you set a reverse range, the machine uses one range both ways, as without the mod. The note says `reverse same`.
 - The range does not change while the machine is still rolling the other way.
-- Machines from mods go by the way they move, so their reverse range comes in just after they start rolling back.
-  Wait until the machine is rolling back before you press the range for reverse, or it is taken as forward. Rolling
-  backward down a hill counts as reverse on those machines.
+- Machines from mods are read from their own drive controls: an axis whose ends are reverse (or back) and forward, such
+  as a throttle or two tracks. A machine from a mod that has no such control goes by the way it moves instead: its
+  reverse range comes in just after it starts rolling back, rolling backward down a hill counts as reverse, and
+  standing still counts as forward.
 - Only the machine you sit in is changed.
 
 ## Full speed with the blade up

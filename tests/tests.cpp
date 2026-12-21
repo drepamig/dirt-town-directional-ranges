@@ -3,6 +3,7 @@
 #include "range_memory.h"
 #include "replace_file.h"
 #include <cstdio>
+#include <initializer_list>
 
 static int g_failed = 0;
 #define CHECK(x) do { if (!(x)) { std::printf("FAILED %s:%d  %s\n", __func__, __LINE__, #x); g_failed++; } } while (0)
@@ -33,13 +34,25 @@ static void neutralRollKeepsReverse() {
     for (int i = 0; i < 120; i++) d = t.update(0, {0, -1}, DT);
     CHECK(d == Dir::Reverse);
 }
-static void stoppedBecomesForward() {
+// Standing still with the lever let go keeps the way it was last driven, so a range picked after backing up and
+// stopping is the reverse range, not the forward one. Seen in game on the JK K8.
+static void stoppedKeepsLastDirection() {
     DirectionTracker t;
     t.update(-1, {0, 0}, DT);
-    CHECK(t.update(0, {0, 0}, DT) == Dir::Reverse);   // not at once
-    Dir d = Dir::Reverse;
-    for (int i = 0; i < 36; i++) d = t.update(0, {0, 0}, DT);
-    CHECK(d == Dir::Forward);
+    t.update(-1, {0, -1}, DT);
+    Dir d = Dir::Forward;
+    for (int i = 0; i < 120; i++) d = t.update(0, {0, 0}, DT);
+    CHECK(d == Dir::Reverse);
+    CHECK(t.update(1, {0, 0}, DT) == Dir::Forward);   // the lever forward: at once
+}
+// Backing up, stopping and picking a range sets reverse; the forward range is left as it was.
+static void pickAfterStoppingInReverse() {
+    DirectionTracker t; RangeKeeper k; k.enter({0, 2}, 0, 4);
+    Dir d = t.update(-1, {0, 0}, DT);
+    CHECK(is(k.update(d, 0, 4), 2, false));
+    for (int i = 0; i < 120; i++) d = t.update(0, {0, 0}, DT);
+    CHECK(is(k.update(d, 1, 4), 1, true));
+    CHECK(is(k.ranges(), 0, 1));
 }
 static void resetGoesForward() {
     DirectionTracker t;
@@ -66,6 +79,28 @@ static void motionStoppedBecomesForward() {
     Dir d = Dir::Reverse;
     for (int i = 0; i < 36; i++) d = t.updateByMotion(0, DT);
     CHECK(d == Dir::Forward);
+}
+
+// The controls of a machine in the game's mod format: which ones say where it is driven.
+static uint32_t travel(std::initializer_list<ControlShape> c) { return travelControls(c.begin(), (int)c.size()); }
+static void throttleOfADozer() {   // JK K8: gear is a select and not in this list
+    CHECK(travel({{true, "reverse", "forward"}, {true, "left", "right"}, {true, "lower", "raise"}, {false, "", ""}}) == 0b1);
+}
+static void reverseWinsOverBack() {   // a grader: its blade pitch goes back and forward as well
+    CHECK(travel({{true, "back", "forward"}, {true, "reverse", "forward"}, {true, "forward", "back"}}) == 0b10);
+}
+static void tracksGoBack() {       // the excavators: two tracks, back and forward
+    CHECK(travel({{true, "left", "right"}, {true, "back", "forward"}, {true, "back", "forward"}}) == 0b110);
+}
+static void endsInCapitals() { CHECK(travel({{true, "Reverse", "Forward"}}) == 0b1); }
+static void onlyAxes() { CHECK(travel({{false, "reverse", "forward"}, {true, "top forward", "top back"}}) == 0); }
+static void noControls() { CHECK(travel({}) == 0); }
+static void leverFromControls() {
+    const float v[] = {0.5f, -1, -1, 1};
+    CHECK(travelLever(0b0001, v) == 0.5f);
+    CHECK(travelLever(0b0110, v) == -1);          // both tracks back: full reverse, not -2
+    CHECK(travelLever(0b1100, v) == 0);           // turning on the spot
+    CHECK(travelLever(0, v) == 0);
 }
 
 // ---- ranges
@@ -331,6 +366,10 @@ static void bladeAddressesPerBuild() {
     CHECK(a->jointSize == 0xC0 && a->modSpec == 0x1048 && a->specHoldEdge == 0x8F4 && a->jointAngle == 0x1AB7C0);
     CHECK(b->jointSize == 0xE0 && b->modSpec == 0x12E8 && b->specHoldEdge == 0xAF4 && b->jointAngle == 0x1BE6A0);
 }
+static void controlListPerBuild() {   // read by the game's own control lookup: 0x1B3050 and 0x1C6920
+    CHECK(FindBuild("5c25db8fe242")->specControls == 0x690);
+    CHECK(FindBuild("25c710534b58")->specControls == 0x7F0);
+}
 static void otherBuildsRefused() {
     CHECK(!FindBuild("3c3449b46d64"));   // public for one day, never tried
     CHECK(!FindBuild("5c25db8"));
@@ -339,11 +378,12 @@ static void otherBuildsRefused() {
 }
 
 int main() {
-    knownBuilds(); bladeAddressesPerBuild(); otherBuildsRefused();
+    knownBuilds(); bladeAddressesPerBuild(); controlListPerBuild(); otherBuildsRefused();
     blockedWriteIsReported();
     motionReverse(); motionIgnoresCreep(); motionBackToForward(); motionStoppedBecomesForward();
     startsForward(); reverseFromStandstill(); leverDeadZone(); keepsForwardWhileRolling(); flipsWhenTurnedBack();
-    neutralRollKeepsReverse(); stoppedBecomesForward(); resetGoesForward();
+    neutralRollKeepsReverse(); stoppedKeepsLastDirection(); pickAfterStoppingInReverse(); resetGoesForward();
+    throttleOfADozer(); reverseWinsOverBack(); tracksGoBack(); endsInCapitals(); onlyAxes(); noControls(); leverFromControls();
     unsetReverseMirrors(); pickInReverse(); pickInForwardKeepsReverse(); samePickBothWays(); rememberedApplied();
     pressingTheSameRangeSetsIt(); refusedPressIgnored();
     tooHighFallsBack(); newMachineNotAPick();

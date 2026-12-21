@@ -51,10 +51,21 @@ Pick* FindPick(const PickTable* t, uintptr_t machine) {
     for (size_t i = 0; p && i < t->count; i++, p = p->next) if (p->machine == machine) return p;
     return nullptr;
 }
-// Machines in the game's mod format are all of one class. Their levers are a list each mod names and orders its own
-// way, so their direction comes from their motion, the way the game's own forward_speed reading works it out: the
-// speed along the facing of the first body.
+// Machines in the game's mod format are all of one class. Their controls are a list each mod names and orders its own
+// way, in the definition; the value of control i is at +0x50 + 4i in the same input record, read as the game's own
+// lookup does it (0x1C6920 on 25c710534b58): axes from -1 to 1. travelControls picks the ones it is driven with. A mod
+// that has none is told by its motion, the way the game's own forward_speed reading works it out: the speed along the
+// facing of the first body.
 constexpr size_t kBodyFacing = 0x40;
+constexpr size_t kControlSize = 0xB0, kControlHold = 0x40, kControlPress = 0x41, kControlEnds = 0x48, kControlToggle = 0xAC;
+constexpr size_t kInputControls = 0x50;
+constexpr int kMaxControls = 32;                                       // the game reads no more than these
+struct GameString { const char* text; size_t size; };                 // the start of the game's std::string
+constexpr size_t kStringSize = 0x20;
+std::string_view View(uintptr_t at) {
+    const GameString* s = (const GameString*)at;
+    return s->text && s->size < 64 ? std::string_view(s->text, s->size) : std::string_view();
+}
 bool IsModMachine(uintptr_t machine) { return *(const uintptr_t*)machine == (uintptr_t)ml->game + g_build->modMachineClass; }
 double ForwardSpeed(uintptr_t machine, Vec2 v) {
     const float* facing = (const float*)(*(const uintptr_t*)(machine + g_build->bodies) + kBodyFacing);
@@ -97,11 +108,42 @@ double LiftDegrees(uintptr_t machine, const Lift& lift) {
 }
 bool GradeHold(uintptr_t machine) { return *(const char*)(machine + kGradeHold) != 0; }
 
-float Lever(uintptr_t site) {
+// The controls a mod machine is driven with, one bit each; 0: none, or not a mod machine. `names` lists them.
+uint32_t FindTravel(uintptr_t machine, std::string* names) {
+    if (!IsModMachine(machine)) return 0;
+    const uintptr_t spec = *(const uintptr_t*)(machine + g_build->modSpec);
+    const uintptr_t c0 = *(const uintptr_t*)(spec + g_build->specControls), c1 = *(const uintptr_t*)(spec + g_build->specControls + 8);
+    ControlShape shapes[kMaxControls];
+    int count = 0;
+    for (uintptr_t c = c0; c < c1 && count < kMaxControls; c += kControlSize) {
+        const uintptr_t e0 = *(const uintptr_t*)(c + kControlEnds), e1 = *(const uintptr_t*)(c + kControlEnds + 8);
+        const bool axis = !*(const char*)(c + kControlHold) && !*(const char*)(c + kControlPress) && !*(const char*)(c + kControlToggle);
+        shapes[count++] = e1 - e0 == 2 * kStringSize ? ControlShape{axis, View(e0), View(e0 + kStringSize)} : ControlShape{};
+    }
+    const uint32_t travel = travelControls(shapes, count);
+    for (int i = 0; i < count; i++)
+        if (travel >> i & 1) *names += (names->empty() ? "" : ", ") + std::string(View(c0 + i * kControlSize));
+    return travel;
+}
+
+uintptr_t InputRecord(uintptr_t site) {
     const int seat = *(const int*)(site + g_build->siteSeat);
     const uintptr_t inputs = *(const uintptr_t*)(site + g_build->siteInputs);
-    if (seat < 0 || !inputs) return 0;
-    const uintptr_t in = inputs + (size_t)seat * kInputSize;
+    return seat < 0 || !inputs ? 0 : inputs + (size_t)seat * kInputSize;
+}
+float TravelLever(uintptr_t site, uint32_t travel) {
+    const uintptr_t in = InputRecord(site);
+    if (!in) return 0;
+    float v[kMaxControls];
+    for (int i = 0; i < kMaxControls; i++) {
+        const float x = *(const float*)(in + kInputControls + i * 4);
+        v[i] = x > 1 ? 1 : x < -1 ? -1 : x == x ? x : 0;
+    }
+    return travelLever(travel, v);
+}
+float Lever(uintptr_t site) {
+    const uintptr_t in = InputRecord(site);
+    if (!in) return 0;
     const float drive = *(const float*)(in + kDrive);
     // the dozer and the excavators leave drive at 0 and move their tracks
     return drive != 0 ? drive : (*(const float*)(in + kTrackLeft) + *(const float*)(in + kTrackRight)) / 2;
@@ -176,6 +218,8 @@ DirectionTracker g_direction;
 Dir g_dir = Dir::Forward;
 double g_pos[3];
 Lift g_lift;
+uint32_t g_travel = 0;                                                 // a mod machine's travel controls
+bool g_travelMoved = false;                                            // they have been seen moving since it was entered
 BladeWatch g_blade;
 bool g_bladeSpeed = false;                                             // the setting "blade up full speed"
 bool g_havePos = false;
@@ -212,6 +256,8 @@ void AfterGetRanges(RangeInfo* out, RangeCtx* ctx) {
         g_direction.reset();
         g_dir = Dir::Forward;
         g_lift = {};
+        g_travel = 0;
+        g_travelMoved = false;
         g_blade.reset();
     }
     if (!g_enabled) { LetGo(ctx->picks); return; }
@@ -228,8 +274,12 @@ void AfterGetRanges(RangeInfo* out, RangeCtx* ctx) {
         g_keeper.enter(g_memory.get(g_save.name(), g_machineName).value_or(Ranges{}), pick->index, count);
         g_entered = true;
         g_lift = FindLift(machine);
+        std::string travelNames;
+        g_travel = FindTravel(machine, &travelNames);
+        g_travelMoved = false;
         pressed = -1;                                                  // meant for what was driven before
-        ml->Log(MOD, "in %s: %d ranges, direction from its %s", name, count, IsModMachine(machine) ? "motion" : "lever");
+        if (g_travel) ml->Log(MOD, "in %s: %d ranges, direction from its controls: %s", name, count, travelNames.c_str());
+        else ml->Log(MOD, "in %s: %d ranges, direction from its %s", name, count, IsModMachine(machine) ? "motion" : "lever");
         if (g_lift.known) ml->Log(MOD, "it has a dozer blade that lifts to %.1f degrees", g_lift.maxDeg);
         Note();
     }
@@ -289,8 +339,16 @@ void Tick(uintptr_t site) {
     if (std::hypot(v.x, v.z) > 60) v = {0, 0};                         // put down elsewhere, not driven
     std::memcpy(g_pos, p, sizeof p);
     g_havePos = true;
-    g_dir = IsModMachine(g_machine) ? g_direction.updateByMotion(ForwardSpeed(g_machine, v), kStep)
-                                    : g_direction.update(Lever(site), v, kStep);
+    if (!IsModMachine(g_machine)) g_dir = g_direction.update(Lever(site), v, kStep);
+    else {
+        // its controls count once they have been seen moving; until then, and without any, its motion tells
+        const float lever = g_travel ? TravelLever(site, g_travel) : 0;
+        if (!g_travelMoved && std::abs(lever) >= 0.5f) {
+            g_travelMoved = true;
+            ml->Log(MOD, "%s: controls read %+.2f", g_machineName.c_str(), lever);
+        }
+        g_dir = g_travelMoved ? g_direction.update(lever, v, kStep) : g_direction.updateByMotion(ForwardSpeed(g_machine, v), kStep);
+    }
     if (!g_bladeSpeed) g_blade.reset();
     else if (g_lift.known) {
         g_blade.update(LiftDegrees(g_machine, g_lift), g_lift.maxDeg, GradeHold(g_machine));

@@ -1,6 +1,7 @@
 // The mod's decisions, with no game or Windows in them so tests/tests.cpp can run them.
 #pragma once
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -9,7 +10,8 @@ struct Vec2 { double x, z; };
 struct Ranges { int forward = -1; int reverse = -1; };   // 0-based; -1: not set
 
 // Which way the machine is being driven. The lever says where the player wants to go; the direction follows once the
-// machine has nearly stopped or has turned back, so a range never changes while it still rolls the other way.
+// machine has nearly stopped or has turned back, so a range never changes while it still rolls the other way. With the
+// lever let go it stays, so a range picked while standing still is for the way the machine was driven last.
 class DirectionTracker {
 public:
     Dir update(float lever, Vec2 v, double dt) {
@@ -19,10 +21,10 @@ public:
         const bool wantsForward = lever > kDeadZone, wantsReverse = lever < -kDeadZone;
         const bool opposite = dir_ == Dir::Forward ? wantsReverse : wantsForward;
         if (opposite && (speed < kRolling || turnedBack)) dir_ = wantsReverse ? Dir::Reverse : Dir::Forward;
-
-        return settle(!wantsForward && !wantsReverse && speed < kStopped, dt);
+        return dir_;                                       // let go and stopped: still the way it was driven last
     }
     // For a machine whose lever is not known: `forwardSpeed` is its speed along the way it faces, below 0 in reverse.
+    // Standing still for a moment counts as forward here, as nothing tells which way it will go next.
     Dir updateByMotion(double forwardSpeed, double dt) {
         if (forwardSpeed > kRolling) dir_ = Dir::Forward;
         else if (forwardSpeed < -kRolling) dir_ = Dir::Reverse;
@@ -42,6 +44,32 @@ private:
     Vec2 rolling_{0, 0};   // the last velocity worth calling movement
     double idle_ = 0;
 };
+
+// A machine in the game's mod format names its own controls. The ones it is driven with are the axes whose ends are
+// "reverse" and "forward" (a throttle, or two tracks); a mod that says "back" instead gets those, unless it has a
+// reverse one as well, as a grader's blade pitch also goes back and forward. One bit per control in `shapes`.
+struct ControlShape { bool axis; std::string_view back, forward; };
+inline uint32_t travelControls(const ControlShape* shapes, int count) {
+    auto is = [](std::string_view a, std::string_view b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); i++) if ((a[i] | 0x20) != b[i]) return false;
+        return true;
+    };
+    uint32_t reverse = 0, back = 0;
+    for (int i = 0; i < count && i < 32; i++) {
+        if (!shapes[i].axis || !is(shapes[i].forward, "forward")) continue;
+        if (is(shapes[i].back, "reverse")) reverse |= 1u << i;
+        else if (is(shapes[i].back, "back")) back |= 1u << i;
+    }
+    return reverse ? reverse : back;
+}
+// The lever of such a machine: its travel controls together, so two tracks forward are forward and opposite ones turn
+// it on the spot. `values` holds one value per control, from -1 to 1.
+inline float travelLever(uint32_t controls, const float* values) {
+    float sum = 0;
+    for (int i = 0; i < 32; i++) if (controls >> i & 1) sum += values[i];
+    return sum > 1 ? 1 : sum < -1 ? -1 : sum;
+}
 
 struct Choice { int index; bool picked; };   // picked: the player just set a range
 
