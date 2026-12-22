@@ -11,7 +11,7 @@ Needs Windows and Visual Studio with the C++ tools.
 
     build.bat test    the tests of the rules, no game needed
     build.bat mod     build\directional_ranges, ready to copy into the game's mods folder
-    build.bat zip     both, then dist\Directional Ranges 1.1.0.zip
+    build.bat zip     both, then dist\Directional Ranges 1.1.1.zip
 
 - `src/logic.h`: direction, range choice and note text
 - `src/range_memory.h`: the remembered ranges, and which save is being played

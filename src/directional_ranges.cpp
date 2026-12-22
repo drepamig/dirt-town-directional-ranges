@@ -25,22 +25,21 @@ const MLApi* ml = nullptr;
 const Build* g_build = nullptr;                                       // the running one; set whenever a hook is in
 constexpr size_t kInputSize = 0xE4, kDrive = 0x00, kTrackLeft = 0x30, kTrackRight = 0x34;
 
-struct FloatVec { const float *begin, *end; };
-struct RangeInfo { const FloatVec* ranges; float topSpeed; int start; int current; };
+struct RangeInfo { const void* ranges;            // a list of floats, for ListCount
+                   float topSpeed; int start; int current; };
 struct Pick { Pick* next; uintptr_t machine; int index; };            // a node of the game's unordered_map
 struct PickTable { void* buckets; size_t bucketCount; Pick* first; size_t count; };
 struct RangeCtx { uintptr_t site; PickTable* picks; };
 using GetRangesFn = RangeInfo* (*)(RangeInfo* out, RangeCtx* ctx);
 GetRangesFn g_getRanges = nullptr;
 
-constexpr unsigned kRange1 = 0x1E, kRange9 = 0x26;                     // command numbers
 using CommandFn = uintptr_t (*)(void* ctx, unsigned command, unsigned how);
 CommandFn g_command[kCommandCount];
 volatile LONG g_pressed = -1;                                          // the range asked for last, until it is used
 template <int N> uintptr_t CommandHook(void* ctx, unsigned command, unsigned how) {
     const uintptr_t r = g_command[N](ctx, command, how);
-    const unsigned c = command & 0xFF;
-    if (c >= kRange1 && c <= kRange9) InterlockedExchange(&g_pressed, (LONG)(c - kRange1));
+    const unsigned range = (command & 0xFF) - g_build->firstRange;     // below the first one: huge
+    if (range < 9) InterlockedExchange(&g_pressed, (LONG)range);
     return r;
 }
 constexpr CommandFn kCommandHooks[] = { &CommandHook<0>, &CommandHook<1>, &CommandHook<2>, &CommandHook<3>, &CommandHook<4> };
@@ -57,7 +56,7 @@ Pick* FindPick(const PickTable* t, uintptr_t machine) {
 // that has none is told by its motion, the way the game's own forward_speed reading works it out: the speed along the
 // facing of the first body.
 constexpr size_t kBodyFacing = 0x40;
-constexpr size_t kControlSize = 0xB0, kControlHold = 0x40, kControlPress = 0x41, kControlEnds = 0x48, kControlToggle = 0xAC;
+constexpr size_t kControlHold = 0x40, kControlPress = 0x41, kControlEnds = 0x48;
 constexpr size_t kInputControls = 0x50;
 constexpr int kMaxControls = 32;                                       // the game reads no more than these
 struct GameString { const char* text; size_t size; };                 // the start of the game's std::string
@@ -72,29 +71,28 @@ double ForwardSpeed(uintptr_t machine, Vec2 v) {
     return v.x * facing[0] + v.z * facing[2];
 }
 // The blade, for the full speed with the blade up: where its lift stands, how far up it goes, and the grade hold.
-constexpr size_t kGradeHold = 0x5BC;                                   // any machine: 1 while its grade hold is on
-constexpr size_t kSpecLiftMax = 0x480;                                 // in the game dozer's spec: degrees
-constexpr size_t kSpecJoints = 0x38, kSpecMounts = 0x50, kMountSize = 0x60;
+constexpr size_t kSpecJoints = 0x38, kMountSize = 0x60;
 constexpr size_t kJointSlides = 0x20, kJointBodies = 0x24, kJointMax = 0x54, kJointMount = 0x58, kMountBodies = 0x20;
 constexpr double kDegrees = 57.29577951308232;
 
 struct Lift { bool known = false; int joint = -1; double maxDeg = 0; };  // joint -1: the game's own dozer
 Lift FindLift(uintptr_t machine) {
     if (*(const uintptr_t*)machine == (uintptr_t)ml->game + g_build->dozerClass)
-        return {true, -1, *(const float*)(*(const uintptr_t*)(machine + g_build->dozerSpec) + kSpecLiftMax)};
+        return {true, -1, *(const float*)(*(const uintptr_t*)(machine + g_build->dozerSpec) + g_build->specLiftMax)};
     if (!IsModMachine(machine) || std::memcmp(ml->game + g_build->jointAngle, g_build->jointAngleStart, g_build->jointAngleStartSize)) return {};
     const uintptr_t spec = *(const uintptr_t*)(machine + g_build->modSpec);
     if (!*(const char*)(spec + g_build->specHasHold)) return {};
     JointShape joints[64], mounts[16];
     int jointCount = 0, mountCount = 0;
-    const uintptr_t j0 = *(const uintptr_t*)(spec + kSpecJoints), j1 = *(const uintptr_t*)(spec + kSpecJoints + 8);
-    for (uintptr_t j = j0; j < j1 && jointCount < 64; j += g_build->jointSize) {
+    const uintptr_t j0 = *(const uintptr_t*)(spec + kSpecJoints);
+    const size_t jointsIn = ListCount(*g_build, spec + kSpecJoints, g_build->jointSize);
+    for (uintptr_t j = j0; (size_t)jointCount < jointsIn && jointCount < 64; j += g_build->jointSize) {
         const int* bodies = (const int*)(j + kJointBodies);
         // a mount's axes are listed as joints as well; those are not hinges
         joints[jointCount++] = {!*(const char*)(j + kJointSlides) && *(const int*)(j + kJointMount) < 0, bodies[0], bodies[1]};
     }
-    const uintptr_t m0 = *(const uintptr_t*)(spec + kSpecMounts), m1 = *(const uintptr_t*)(spec + kSpecMounts + 8);
-    for (uintptr_t m = m0; m < m1 && mountCount < 16; m += kMountSize) {
+    const size_t mountsIn = ListCount(*g_build, spec + g_build->specMounts, kMountSize);
+    for (uintptr_t m = *(const uintptr_t*)(spec + g_build->specMounts); (size_t)mountCount < mountsIn && mountCount < 16; m += kMountSize) {
         const int* bodies = (const int*)(m + kMountBodies);
         mounts[mountCount++] = {false, bodies[0], bodies[1]};
     }
@@ -106,23 +104,24 @@ double LiftDegrees(uintptr_t machine, const Lift& lift) {
     if (lift.joint < 0) return *(const float*)(machine + g_build->dozerLift) * kDegrees;
     return ((float (*)(uintptr_t, size_t))(ml->game + g_build->jointAngle))(machine, (size_t)lift.joint) * kDegrees;
 }
-bool GradeHold(uintptr_t machine) { return *(const char*)(machine + kGradeHold) != 0; }
+bool GradeHold(uintptr_t machine) { return *(const char*)(machine + g_build->gradeHold) != 0; }
 
 // The controls a mod machine is driven with, one bit each; 0: none, or not a mod machine. `names` lists them.
 uint32_t FindTravel(uintptr_t machine, std::string* names) {
     if (!IsModMachine(machine)) return 0;
     const uintptr_t spec = *(const uintptr_t*)(machine + g_build->modSpec);
-    const uintptr_t c0 = *(const uintptr_t*)(spec + g_build->specControls), c1 = *(const uintptr_t*)(spec + g_build->specControls + 8);
+    const uintptr_t c0 = *(const uintptr_t*)(spec + g_build->specControls);
+    const size_t controlsIn = ListCount(*g_build, spec + g_build->specControls, g_build->controlSize);
     ControlShape shapes[kMaxControls];
     int count = 0;
-    for (uintptr_t c = c0; c < c1 && count < kMaxControls; c += kControlSize) {
-        const uintptr_t e0 = *(const uintptr_t*)(c + kControlEnds), e1 = *(const uintptr_t*)(c + kControlEnds + 8);
-        const bool axis = !*(const char*)(c + kControlHold) && !*(const char*)(c + kControlPress) && !*(const char*)(c + kControlToggle);
-        shapes[count++] = e1 - e0 == 2 * kStringSize ? ControlShape{axis, View(e0), View(e0 + kStringSize)} : ControlShape{};
+    for (uintptr_t c = c0; (size_t)count < controlsIn && count < kMaxControls; c += g_build->controlSize) {
+        const uintptr_t e0 = *(const uintptr_t*)(c + kControlEnds);
+        const bool axis = !*(const char*)(c + kControlHold) && !*(const char*)(c + kControlPress) && !*(const char*)(c + g_build->controlToggle);
+        shapes[count++] = ListCount(*g_build, c + kControlEnds, kStringSize) == 2 ? ControlShape{axis, View(e0), View(e0 + kStringSize)} : ControlShape{};
     }
     const uint32_t travel = travelControls(shapes, count);
     for (int i = 0; i < count; i++)
-        if (travel >> i & 1) *names += (names->empty() ? "" : ", ") + std::string(View(c0 + i * kControlSize));
+        if (travel >> i & 1) *names += (names->empty() ? "" : ", ") + std::string(View(c0 + i * g_build->controlSize));
     return travel;
 }
 
@@ -261,7 +260,7 @@ void AfterGetRanges(RangeInfo* out, RangeCtx* ctx) {
         g_blade.reset();
     }
     if (!g_enabled) { LetGo(ctx->picks); return; }
-    const int count = machine && out->ranges ? (int)(out->ranges->end - out->ranges->begin) : 0;
+    const int count = machine && out->ranges ? (int)ListCount(*g_build, (uintptr_t)out->ranges, sizeof(float)) : 0;
     Pick* pick = count >= 2 ? FindPick(ctx->picks, machine) : nullptr;
     if (!pick) return;
 

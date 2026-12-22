@@ -358,7 +358,6 @@ static void knownBuilds() {
 static void bladeAddressesPerBuild() {
     for (const Build& x : kBuilds) {
         CHECK(x.jointAngleStartSize >= 8 && x.jointAngleStartSize <= sizeof x.jointAngleStart);
-        CHECK(x.jointAngleStart[x.jointAngleStartSize - 1] == 0x52);   // both start lea rbx,[rdx+rdx*2] after the pushes
         CHECK(x.specHoldEdge < x.specHasHold && x.dozerClass != x.modMachineClass);
     }
     const Build* a = FindBuild("5c25db8fe242");
@@ -370,6 +369,26 @@ static void controlListPerBuild() {   // read by the game's own control lookup: 
     CHECK(FindBuild("5c25db8fe242")->specControls == 0x690);
     CHECK(FindBuild("25c710534b58")->specControls == 0x7F0);
 }
+static void newLayoutOn8bc7() {       // lists are a start and a count there, and the range commands begin one lower
+    const Build* o = FindBuild("25c710534b58");
+    const Build* n = FindBuild("8bc760ee0dcf");
+    CHECK(n && n->callSite == 0x97274B && n->modMachineClass == 0x1F3F870 && n->jointSize == 0x100);
+    CHECK(!o->countLists && o->firstRange == 0x1E && o->controlSize == 0xB0 && o->gradeHold == 0x5BC && o->specLiftMax == 0x480);
+    CHECK(n->countLists && n->firstRange == 0x1D && n->controlSize == 0xF8 && n->gradeHold == 0x5EC && n->specLiftMax == 0x4C0);
+}
+static void listsOfBothKinds() {
+    const Build* o = FindBuild("25c710534b58");
+    const Build* n = FindBuild("8bc760ee0dcf");
+    const float f[6] = {};
+    const uintptr_t ends[2] = {(uintptr_t)f, (uintptr_t)(f + 6)}, counts[2] = {(uintptr_t)f, 6}, none[2] = {0, 0};
+    CHECK(ListCount(*o, (uintptr_t)ends, sizeof(float)) == 6);
+    CHECK(ListCount(*n, (uintptr_t)counts, sizeof(float)) == 6);
+    CHECK(ListCount(*o, (uintptr_t)none, 4) == 0 && ListCount(*n, (uintptr_t)none, 4) == 0);
+    const uintptr_t junk[2] = {(uintptr_t)f, 0xCDCDCDCD00000006};      // the game reads the count as 32 bits
+    CHECK(ListCount(*n, (uintptr_t)junk, sizeof(float)) == 6);
+    const uintptr_t backwards[2] = {(uintptr_t)(f + 6), (uintptr_t)f};
+    CHECK(ListCount(*o, (uintptr_t)backwards, sizeof(float)) == 0);
+}
 static void otherBuildsRefused() {
     CHECK(!FindBuild("3c3449b46d64"));   // public for one day, never tried
     CHECK(!FindBuild("5c25db8"));
@@ -378,7 +397,7 @@ static void otherBuildsRefused() {
 }
 
 int main() {
-    knownBuilds(); bladeAddressesPerBuild(); controlListPerBuild(); otherBuildsRefused();
+    knownBuilds(); bladeAddressesPerBuild(); controlListPerBuild(); newLayoutOn8bc7(); listsOfBothKinds(); otherBuildsRefused();
     blockedWriteIsReported();
     motionReverse(); motionIgnoresCreep(); motionBackToForward(); motionStoppedBecomesForward();
     startsForward(); reverseFromStandstill(); leverDeadZone(); keepsForwardWhileRolling(); flipsWhenTurnedBack();

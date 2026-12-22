@@ -1,9 +1,9 @@
 name = "Directional Ranges"
-version = "1.1.0"
+version = "1.1.1"
 author = "drepamig"
 description = "One speed range going forward and another in reverse, remembered for each machine in each save."
 loader = "3.0"
-game = ["5c25db8fe242", "25c710534b58"]
+game = ["5c25db8fe242", "25c710534b58", "8bc760ee0dcf"]
 events = ["tick"]
 
 [[setting]]
